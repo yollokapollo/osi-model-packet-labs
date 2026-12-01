@@ -1,0 +1,13 @@
+name: layer1-physical
+
+topology:
+  nodes:
+    pc1:
+      kind: linux
+      image: alpine:latest
+    pc2:
+      kind: linux
+      image: alpine:latest
+
+  links:
+    - endpoints: ["pc1:eth1", "pc2:eth1"]
