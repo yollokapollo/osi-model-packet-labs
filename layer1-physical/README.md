@@ -249,6 +249,3 @@ As a final experiment, the entire `links:` section was removed from `topology.cl
 | **Broken / Unplugged Cable** | Red inverted triangles (`down / down` in IOS) | `<NO-CARRIER,...,UP>`, `state DOWN`, `/sys/class/net/eth1/carrier = 0` |
 | **Pinout & Auto-MDI-X** | Explicitly simulated (`PC-PT` lacks Auto-MDI-X; `2960` supports it) | Abstracted away (`veth` pairs connect TX/RX directly in software) |
 | **STP Port Delay** | Simulated (~30s orange circle before green forwarding) | Immediate (`veth` pair transitions directly to `LOWER_UP`) |
-
-```
-
