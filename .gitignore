@@ -4,3 +4,4 @@ Thumbs.db
 *.bak
 clab-*/
 .clab.yml.bak
+*.webm
