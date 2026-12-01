@@ -4,7 +4,7 @@
 
 The **Physical Layer (Layer 1)** is the lowest layer of the **OSI (Open Systems Interconnection) Reference Model** (defined in **ISO/IEC 7498-1**). Its sole responsibility is the **unstructured, raw transmission of bits (`0`s and `1`s)** over a physical medium.
 
-At Layer 1, devices have **no awareness** of MAC addresses, IP addresses, packets, frames, or applications. Instead, this layer defines the mechanical, electrical, functional, and procedural specifications required to activate, maintain, and deactivate physical links between network nodes:
+At Layer 1, devices have **no awareness** of MAC addresses, IP addresses, frames, packets, or applications. Instead, this layer defines the mechanical, electrical, functional, and procedural specifications required to activate, maintain, and deactivate physical links between network nodes:
 
 * **Signal Representation & Line Coding:** Translating binary bits into physical signals:
   * **Electrical voltage changes** over copper cables (e.g., Twisted Pair).
@@ -64,7 +64,7 @@ Because endpoints and switches have opposite internal pin assignments, the cable
 * **Copper Cross-Over Cable (Pin 1→3, 2→6, 3→1, 6→2):**
   * **PC (`MDI`) ↔ PC (`MDI`):** **Works** because the cable internally crosses the transmit pair of one PC to the receive pair of the other PC.
 
-> **Auto-MDI-X in Practice (`2960-24TT` vs. `PC-PT`):** Modern switches like the **Cisco 2960-24TT** have **Auto-MDI-X** enabled by default, allowing the switch port to automatically detect swapped TX/RX pairs and electronically reconfigure its internal pinout. As a result, replacing the Straight-Through cable between `PC0` and `Switch0` with a **Cross-Over** cable still produces a **green link** (after the 30-second STP transition). Basic `PC-PT` endpoints in Packet Tracer, however, lack Auto-MDI-X—meaning a direct `PC-to-PC` link with a Straight-Through cable fails (red) because neither side can automatically adapt its transmit and receive pins.
+> **Auto-MDI-X in Practice (`2960-24TT` vs. `PC-PT`):** Modern switches like the **Cisco 2960-24TT** have **Auto-MDI-X** enabled by default, allowing the switch port to automatically detect swapped TX/RX pairs and electronically reconfigure its internal pinout. As a result, connecting PCs to a switch using **Cross-Over** cables still produces **green links** (after the 30-second STP transition). Basic `PC-PT` endpoints in Packet Tracer, however, lack Auto-MDI-X—meaning a direct `PC-to-PC` link with a Straight-Through cable fails (red) because neither side can automatically adapt its transmit and receive pins.
 
 ---
 
@@ -72,9 +72,10 @@ Because endpoints and switches have opposite internal pin assignments, the cable
 
 | Failure Type | Root Cause | Symptoms | How to Verify / Diagnose | Remediation |
 | :--- | :--- | :--- | :--- | :--- |
-| **Unplugged / Broken Cable** | Disconnected RJ45 plug, severed wire, or powered-off NIC | Red link lights; no traffic possible | Visual inspection; `show interfaces` shows `down, line protocol is down (notconnect)` | Reseat or replace the patch cable; verify NIC power state. |
+| **Unplugged / Broken Cable** | Disconnected RJ45 plug, severed wire, or powered-off peer NIC | Red link lights; `NO-CARRIER` on Linux | Cisco IOS: `show interfaces` shows `down, line protocol is down`; Linux: `ip link` shows `NO-CARRIER` (`carrier = 0`) | Reseat or replace the patch cable; verify peer NIC power/link state. |
+| **Missing NIC / Unwired Port** | Hardware NIC absent or virtual link not attached to container | Interface missing from OS completely | Linux: `ip link show eth1` returns `can't find device 'eth1'` | Install/enable NIC hardware or define the link in the topology. |
 | **Wrong Cable Type (Pinout Mismatch)** | Straight-through cable used between two `MDI` devices (e.g., PC-to-PC) without Auto-MDI-X | Link indicators stay red on both ends; zero carrier signal | Check cable type (solid vs. dashed in Packet Tracer) or use a hardware cable tester | Use a **Cross-Over** cable (or place a switch between the devices). |
-| **Administratively Disabled Port** | Port manually shut down via CLI (`shutdown`) | Link indicator is red; interface refuses carrier | `show interfaces` reports `administratively down, line protocol is down (disabled)` | Enter interface configuration mode and execute `no shutdown`. |
+| **Administratively Disabled Port** | Port manually shut down via CLI (`shutdown` / `ip link set down`) | Local link disabled; peer sees loss of carrier | Cisco IOS: `administratively down, line protocol is down (disabled)` | Cisco IOS: `no shutdown`; Linux: `ip link set <iface> up`. |
 | **Speed / Duplex Mismatch** | One side hardcoded to `100Mb/s Full-Duplex`, the other set to `Auto` (falls back to `Half-Duplex`) | Slow throughput, packet drops, intermittent timeouts | `show interfaces` shows `Full-duplex` on one end, `Half-duplex` on the other, plus rising **late collisions** and **CRC errors** | Set both sides to `speed auto` and `duplex auto` (or hardcode identical values on both ends). |
 | **Attenuation / Max Length Exceeded** | Copper run exceeds **100 meters** (328 ft) | High bit-error rate, flapping link, dropped frames | Rising `CRC` and `input errors` in `show interfaces`; test with a TDR cable certifier | Keep copper runs under 100 m; add a switch/repeater or switch to fiber optics. |
 | **Electromagnetic Interference (EMI) / Crosstalk** | Unshielded cable routed near power lines or untwisted pairs | Corrupted bits and invalid frame checksums | Rising `CRC` and `frame` errors in `show interfaces` | Reroute cables away from power sources or use shielded twisted pair (`STP`/`S/FTP`). |
@@ -83,26 +84,28 @@ Because endpoints and switches have opposite internal pin assignments, the cable
 
 ## 6. Cisco Packet Tracer
 
-> *Containerlab (`clab`) implementation will follow below.*
+> *Containerlab (`clab`) Linux kernel implementation follows in [Section 7](#7-containerlab).*
 
 ### Lab Overview & Ports Used (`layer1.pkt`)
 
-To isolate and observe pure Layer 1 behavior, three side-by-side scenarios were built in Cisco Packet Tracer (`layer1.pkt`):
+To isolate and compare all combinations of cable media and interface roles (`MDI` vs. `MDI-X` vs. `Auto-MDI-X`), four side-by-side scenarios were built in Cisco Packet Tracer (`layer1.pkt`):
 
-1. **Scenario A – Standard LAN Connection (`PC0` ↔ `Switch0` ↔ `PC1`):**
+1. **Scenario A – Switch LAN with Straight-Through (`PC0` ↔ `Switch0` ↔ `PC1`):**
    * **Devices:** `PC0` (`PC-PT`), `Switch0` (`Cisco 2960-24TT`), `PC1` (`PC-PT`)
-   * **Ports Used:**
-     * `PC0` (`FastEthernet0`) ↔ `Switch0` (`FastEthernet0/1`)
-     * `PC1` (`FastEthernet0`) ↔ `Switch0` (`FastEthernet0/2`)
+   * **Ports Used:** `PC0` (`FastEthernet0`) ↔ `Switch0` (`FastEthernet0/1`) and `PC1` (`FastEthernet0`) ↔ `Switch0` (`FastEthernet0/2`)
    * **Cabling:** **Copper Straight-Through** (solid black lines)
-2. **Scenario B – Direct Peer-to-Peer with Cross-Over (`PC2(1)` ↔ `PC3(1)`):**
-   * **Devices:** `PC2(1)` (`PC-PT`), `PC3(1)` (`PC-PT`)
-   * **Ports Used:** `PC2(1)` (`FastEthernet0`) ↔ `PC3(1)` (`FastEthernet0`)
+2. **Scenario B – Switch LAN with Cross-Over / Auto-MDI-X Proof (`PC2` ↔ `Switch1` ↔ `PC3`):**
+   * **Devices:** `PC2` (`PC-PT`), `Switch1` (`Cisco 2960-24TT`), `PC3` (`PC-PT`)
+   * **Ports Used:** `PC2` (`FastEthernet0`) ↔ `Switch1` (`FastEthernet0/1`) and `PC3` (`FastEthernet0`) ↔ `Switch1` (`FastEthernet0/2`)
+   * **Cabling:** **Copper Cross-Over** (dashed black lines)
+3. **Scenario C – Direct Peer-to-Peer with Cross-Over (`PC5` ↔ `PC6`):**
+   * **Devices:** `PC5` (`PC-PT`), `PC6` (`PC-PT`)
+   * **Ports Used:** `PC5` (`FastEthernet0`) ↔ `PC6` (`FastEthernet0`)
    * **Cabling:** **Copper Cross-Over** (dashed black line)
-3. **Scenario C – Direct Peer-to-Peer with Straight-Through (`PC2` ↔ `PC3`):**
-   * **Devices:** `PC2` (`PC-PT`), `PC3` (`PC-PT`)
-   * **Ports Used:** `PC2` (`FastEthernet0`) ↔ `PC3` (`FastEthernet0`)
-   * **Cabling:** **Copper Straight-Through** (solid black line — intentional Layer 1 wiring error)
+4. **Scenario D – Direct Peer-to-Peer with Straight-Through (`PC7` ↔ `PC8`):**
+   * **Devices:** `PC7` (`PC-PT`), `PC8` (`PC-PT`)
+   * **Ports Used:** `PC7` (`FastEthernet0`) ↔ `PC8` (`FastEthernet0`)
+   * **Cabling:** **Copper Straight-Through** (solid black line — intentional Layer 1 pinout mismatch)
 
 ---
 
@@ -112,10 +115,10 @@ To isolate and observe pure Layer 1 behavior, three side-by-side scenarios were 
 
 When cabling devices in Cisco Packet Tracer, the small shapes at each cable end represent the **Layer 1 / Layer 2 port states**:
 
-* **Green Triangles (`PC0`, `PC1`):** The network interface card has electrical power, detects a valid physical carrier signal on the wire, and is immediately ready to transmit bits.
-* **Red Inverted Triangles (`PC2`, `PC3`):** Layer 1 link is **down**. Because a Straight-Through cable connects two identical `MDI` interfaces (`TX` to `TX`, `RX` to `RX`), no carrier signal is detected on the receive pins.
-* **Orange Circles (`Switch0` ports `Fa0/1` and `Fa0/2`):**
-  * **Why orange?** On the physical layer, the cable is already connected, but Cisco Catalyst switches run **Spanning Tree Protocol (STP, IEEE 802.1D)** by default on switch ports to prevent switching loops.
+* **Green Triangles (PC Ports):** The network interface card has electrical power, detects a valid physical carrier signal on its receive pins (`RX`), and is immediately ready to transmit bits.
+* **Red Inverted Triangles (Mismatched Direct PC Ports):** Layer 1 link is **down**. Because a Straight-Through cable connects two identical `MDI` interfaces (`TX` to `TX`, `RX` to `RX`), no carrier signal is detected.
+* **Orange Circles (Switch Ports `Fa0/1` and `Fa0/2`):**
+  * **Why orange?** Physically, the electrical carrier is already established, but Cisco Catalyst switches run **Spanning Tree Protocol (STP, IEEE 802.1D)** by default on switch ports to prevent Layer 2 switching loops.
   * **Why does it switch to green after ~30 seconds?** A newly connected switch port must pass through two STP transition timers before forwarding user traffic:
     1. **Listening State:** `15 seconds` (listens for BPDUs to ensure no loop exists)
     2. **Learning State:** `15 seconds` (populates the MAC address table without forwarding frames yet)
@@ -123,19 +126,20 @@ When cabling devices in Cisco Packet Tracer, the small shapes at each cable end 
 
 ---
 
-### Scenario Comparison & ICMP Reachability Test
+### 4-Scenario Topology Comparison & ICMP Reachability Test
 
-![Layer 1 Topology Comparison](screenshots/topology.png)
+![Layer 1 Four-Scenario Topology Comparison](screenshots/topology.png)
 
-Once all valid links stabilized (green triangles), IPv4 addresses in the same subnet were assigned to test reachability using **Simple PDU (ICMP Ping)** in the bottom-right PDU List Window:
+Once all valid links stabilized (green triangles), IPv4 addresses in the same subnet were configured on the peer-to-peer hosts to test reachability using **Simple PDU (ICMP Ping)**:
 
-1. **`PC0` ↔ `Switch0` ↔ `PC1` (Green / Green):** Full Layer 1 connectivity established through the switch's `MDI-X` ports.
-2. **`PC2(1)` → `PC3(1)` via Cross-Over (Green / Green):**
+1. **`PC0` ↔ `Switch0` ↔ `PC1` (Straight-Through, Green / Green):** Standard `MDI` to `MDI-X` pin alignment; full Layer 1 connectivity established.
+2. **`PC2` ↔ `Switch1` ↔ `PC3` (Cross-Over, Green / Green):** Even though Cross-Over cables invert TX and RX pairs, `Switch1` (`2960-24TT`) uses **Auto-MDI-X** to automatically adapt its internal pinout, resulting in green links on both sides.
+3. **`PC5` → `PC6` (Direct Cross-Over, Green / Green):**
    * **Result:** `Successful` (ICMP).
-   * **Why:** Crossing Pins 1 & 2 to Pins 3 & 6 aligns `TX` with `RX` between the two PCs, proving that two hosts can form a valid Layer 1 link without a switch when the correct cable medium is used.
-3. **`PC2` → `PC3` via Straight-Through (Red / Red):**
-   * **Result:** `Failed` (ICMP).
-   * **Why:** Without a working Layer 1 physical carrier (`no carrier`), the NIC cannot place electrical bits onto the wire. Higher-layer protocols (ARP on Layer 2, IP/ICMP on Layer 3) never even leave the source interface.
+   * **Why:** Crossing Pins 1 & 2 to Pins 3 & 6 aligns `TX` with `RX` between the two `PC-PT` endpoints, proving two hosts can form a valid Layer 1 link without a switch when the correct cable medium is used.
+4. **`PC7` → `PC8` (Direct Straight-Through, Red / Red):**
+   * **Result:** Fails (`In Progress` / never transmitted).
+   * **Why:** Without a working Layer 1 physical carrier (`no carrier`), the NIC on `PC7` cannot place electrical bits onto the wire. Higher-layer protocols (ARP on Layer 2, ICMP on Layer 3) never leave the interface.
 
 ---
 
@@ -147,7 +151,7 @@ To verify Layer 1 states beyond visual indicators, the Cisco IOS CLI on `Switch0
 
 ![Switch CLI Interface Down](screenshots/show-interfaces-FE01-down.png)
 
-When the physical link on `FastEthernet0/1` and `FastEthernet0/2` was disconnected/disabled, IOS logged real-time syslog alerts (`%LINK-3-UPDOWN` and `%LINEPROTO-5-UPDOWN`) and reported:
+When the physical links on `FastEthernet0/1` and `FastEthernet0/2` were disconnected/disabled, IOS logged real-time syslog alerts (`%LINK-3-UPDOWN` and `%LINEPROTO-5-UPDOWN`) and reported:
 
 * **`FastEthernet0/1 is down, line protocol is down (disabled)`:**
   * The first `down` confirms **Layer 1 failure** (no physical signal detected on the port).
@@ -165,15 +169,86 @@ After restoring the physical connection to `PC0`, `show interfaces fastEthernet0
 
 ---
 
-### Key Takeaways & What Was Demonstrated
+## 7. Containerlab
 
-* **Layer 1 is the foundation of the entire OSI stack:** If Layer 1 is `down` (red triangles / `no carrier`), Layer 2 frames and Layer 3 IP packets cannot be transmitted regardless of correct IP configuration.
-* **Hardware roles dictate cabling:** Connecting identical interfaces (`MDI` to `MDI`) requires a **Cross-Over** cable (or `Auto-MDI-X`), whereas connecting `MDI` to `MDI-X` (PC to Switch) requires a **Straight-Through** cable.
-* **Switch ports have a 30-second convergence delay:** Orange circles on switch ports indicate STP Listening/Learning phases before transitioning to green Forwarding state.
-* **CLI verification confirms physical health:** `show interfaces` exposes exact Layer 1 parameters (`up/up`, speed, duplex mode, CRC errors, collisions, and carrier loss).
+While Cisco Packet Tracer visualizes copper cables and LEDs, **Containerlab** models Layer 1 inside the Linux kernel using **`veth` (Virtual Ethernet) pairs**. A `veth` pair acts like a virtual patch cable with two ends (`pc1:eth1` and `pc2:eth1`): bits entering one end immediately exit the other.
+
+### 1. Deploying the Virtual Layer 1 Link (`topology.clab.yml`)
+
+![Containerlab Deploy Output](screenshots/clab-deploy.png)
+
+Deploying `topology.clab.yml` creates two lightweight Alpine Linux containers (`pc1` and `pc2`) connected via a virtual point-to-point cable (`pc1:eth1 ▪┄┄▪ pc2:eth1`):
+
+* **`eth0` (Management Interface):** Automatically created by Containerlab/Docker (`172.20.20.9` and `172.20.20.10`) so the host OS can manage the containers. This is separate from the lab topology.
+* **`eth1` (Lab Layer 1 Link):** The virtual Ethernet interface defined in `topology.clab.yml`.
 
 ---
 
-## 7. Containerlab
+### 2. Inspecting a Healthy Physical Carrier (`LOWER_UP` & `carrier = 1`)
 
-*Coming soon: Simulating Layer 1 virtual Ethernet (`veth`) pairs, inspecting carrier state via `ip link` / `ethtool`, and testing link-down behavior in Linux containers.*
+![Containerlab Healthy Carrier](screenshots/clab-iplink-carrier.png)
+
+Inspecting `eth1` on `pc1` via `ip link show eth1` and reading the kernel sysfs carrier flag reveals the exact Linux equivalent of Packet Tracer's green link triangles and Cisco IOS `up / up`:
+
+```bash
+docker exec clab-layer1-physical-pc1 ip link show eth1
+# 16: eth1@if17: <BROADCAST,MULTICAST,UP,LOWER_UP,M-DOWN> mtu 9500 qdisc noqueue state UP
+
+docker exec clab-layer1-physical-pc1 cat /sys/class/net/eth1/carrier
+# 1
+
+```
+
+* **`UP`:** The interface on `pc1` is administratively enabled.
+* **`LOWER_UP` & `state UP`:** Layer 1 is operational — the virtual cable is connected and receiving a carrier signal from `pc2:eth1`.
+* **`/sys/class/net/eth1/carrier = 1`:** Direct Linux kernel confirmation that physical carrier signal is present.
+
+---
+
+### 3. Simulating a Cable Break / Peer Outage (`NO-CARRIER` & `carrier = 0`)
+
+To simulate unplugging the cable or losing power on the remote end, `eth1` was brought down on **`pc2`** while inspecting **`pc1`**:
+
+```bash
+docker exec clab-layer1-physical-pc2 ip link set eth1 down
+docker exec clab-layer1-physical-pc1 ip link show eth1
+# 16: eth1@if17: <NO-CARRIER,BROADCAST,MULTICAST,UP,M-DOWN> mtu 9500 qdisc noqueue state DOWN
+
+docker exec clab-layer1-physical-pc1 cat /sys/class/net/eth1/carrier
+# 0
+
+```
+
+* **`<NO-CARRIER,...,UP>` and `state DOWN`:** Even though `pc1` never disabled its own port (`UP` flag remains set), the kernel immediately detects that the remote peer stopped sending a carrier signal (`carrier = 0`).
+* **Cross-Tool Parallel:** This is identical to the **red triangles** in Packet Tracer and **`FastEthernet0/1 is down, line protocol is down`** in Cisco IOS.
+
+---
+
+### 4. Removing the Link Definition vs. Unplugging a Cable (`No such device`)
+
+As a final experiment, the entire `links:` section was removed from `topology.clab.yml` and the lab was redeployed:
+
+* Inside `pc1`, `ip link show` displays **only** `lo` (loopback) and `eth0` (management).
+* Querying `eth1` returns **`ip: can't find device 'eth1'`** (and `ioctl 0x8913 failed: No such device`).
+
+#### Key Layer 1 Distinction: Unplugged Cable vs. Missing NIC
+
+| Action | Linux / Containerlab Behavior | Real-World Physical Equivalent |
+| --- | --- | --- |
+| **`ip link set eth1 down` on peer (`pc2`)** | `pc1:eth1` still exists (`UP`), but reports **`NO-CARRIER`** and `state DOWN` (`carrier = 0`). | **Unplugging a patch cable** or cutting the wire: the NIC port is physically present in the PC, so it actively detects the missing electrical/optical signal. |
+| **Removing `links:` in YAML (or `ip link del eth1`)** | `eth1` disappears completely (`can't find device 'eth1'`). *(Note: deleting one end of a Linux `veth` pair destroys both ends.)* | **Removing the Network Interface Card (NIC) hardware** from the motherboard: no physical port or transceiver exists to detect any carrier state. |
+
+---
+
+## 8. Summary: Cisco Packet Tracer vs. Containerlab on Layer 1
+
+| Layer 1 Concept | Cisco Packet Tracer | Containerlab (Linux Kernel) |
+| --- | --- | --- |
+| **Transmission Medium** | Copper Straight-Through, Cross-Over, Fiber, Serial | Virtual Ethernet (`veth`) pairs inside the Linux kernel |
+| **Healthy Physical Link** | Green triangles (`up / up` in `show interfaces`) | `<...,UP,LOWER_UP>`, `state UP`, `/sys/class/net/eth1/carrier = 1` |
+| **Broken / Unplugged Cable** | Red inverted triangles (`down / down` in IOS) | `<NO-CARRIER,...,UP>`, `state DOWN`, `/sys/class/net/eth1/carrier = 0` |
+| **Pinout & Auto-MDI-X** | Explicitly simulated (`PC-PT` lacks Auto-MDI-X; `2960` supports it) | Abstracted away (`veth` pairs connect TX/RX directly in software) |
+| **STP Port Delay** | Simulated (~30s orange circle before green forwarding) | Immediate (`veth` pair transitions directly to `LOWER_UP`) |
+
+```
+
