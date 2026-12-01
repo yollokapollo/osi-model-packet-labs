@@ -64,7 +64,7 @@ Because endpoints and switches have opposite internal pin assignments, the cable
 * **Copper Cross-Over Cable (Pin 1→3, 2→6, 3→1, 6→2):**
   * **PC (`MDI`) ↔ PC (`MDI`):** **Works** because the cable internally crosses the transmit pair of one PC to the receive pair of the other PC.
 
-> **Modern Hardware Note (`Auto-MDI-X`):** Most modern Gigabit switches and NICs support **Auto-MDI-X**, which automatically detects the pinout and electronically reconfigures TX/RX pairs regardless of whether a straight-through or cross-over cable is plugged in. Cisco Packet Tracer disables Auto-MDI-X on legacy FastEthernet links unless configured, making physical wiring mistakes visible.
+> **Auto-MDI-X in Practice (`2960-24TT` vs. `PC-PT`):** Modern switches like the **Cisco 2960-24TT** have **Auto-MDI-X** enabled by default, allowing the switch port to automatically detect swapped TX/RX pairs and electronically reconfigure its internal pinout. As a result, replacing the Straight-Through cable between `PC0` and `Switch0` with a **Cross-Over** cable still produces a **green link** (after the 30-second STP transition). Basic `PC-PT` endpoints in Packet Tracer, however, lack Auto-MDI-X—meaning a direct `PC-to-PC` link with a Straight-Through cable fails (red) because neither side can automatically adapt its transmit and receive pins.
 
 ---
 
