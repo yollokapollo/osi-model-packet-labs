@@ -1,0 +1,42 @@
+name: layer2
+
+topology:
+  nodes:
+    switch:
+      kind: linux
+      image: wbitt/network-multitool:latest
+      exec:
+        - ip link add name br0 type bridge
+        - ip link set dev br0 up
+        - ip link set dev eth1 master br0
+        - ip link set dev eth2 master br0
+        - ip link set dev eth3 master br0
+        - ip link set dev eth1 up
+        - ip link set dev eth2 up
+        - ip link set dev eth3 up
+
+    pc0:
+      kind: linux
+      image: wbitt/network-multitool:latest
+      exec:
+        - ip addr add 192.168.1.10/24 dev eth1
+        - ip link set dev eth1 up
+
+    pc1:
+      kind: linux
+      image: wbitt/network-multitool:latest
+      exec:
+        - ip addr add 192.168.1.20/24 dev eth1
+        - ip link set dev eth1 up
+
+    pc2:
+      kind: linux
+      image: wbitt/network-multitool:latest
+      exec:
+        - ip addr add 192.168.1.30/24 dev eth1
+        - ip link set dev eth1 up
+
+  links:
+    - endpoints: ["switch:eth1", "pc0:eth1"]
+    - endpoints: ["switch:eth2", "pc1:eth1"]
+    - endpoints: ["switch:eth3", "pc2:eth1"]
